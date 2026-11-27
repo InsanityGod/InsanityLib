@@ -49,7 +49,7 @@ public static class TransitionLogicPatches
     {
         var matcher = new CodeMatcher(instructions);
         matcher.MatchEndForward(
-            new CodeMatch(code =>code.opcode == OpCodes.Ldloc_S && code.operand is LocalBuilder pos && pos.LocalIndex == 18),
+            new CodeMatch(code =>code.opcode == OpCodes.Ldloc_S && code.operand is LocalBuilder pos && pos.LocalIndex == 21), //hoursPassedAdjusted //TODO make this less prone to breaking on update
             new CodeMatch(_ => true),
             new CodeMatch(OpCodes.Stind_R4)
         );

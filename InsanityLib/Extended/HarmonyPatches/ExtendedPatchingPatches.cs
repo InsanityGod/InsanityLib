@@ -59,7 +59,7 @@ public static class ExtendedPatchingPatches
         matcher.InsertAndAdvance(
             CodeInstruction.LoadLocal(patch.LocalIndex).WithLabels(oldLabels), //JsonPatch patch
             CodeInstruction.LoadLocal(patchIndex.LocalIndex), //int patchIndex
-            CodeInstruction.LoadLocal(15), //IAsset asset
+            CodeInstruction.LoadLocal(12), //IAsset asset //TODO improve this so it is less prone to breaking
             CodeInstruction.LoadArgument(0),
             new CodeInstruction(OpCodes.Ldfld, AccessTools.Field(typeof(ModJsonPatchLoader), "api")), //ICoreAPI api
             new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(PatchingUtil), nameof(PatchingUtil.PreProcessJsonPatchCondition))),

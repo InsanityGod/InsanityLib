@@ -30,10 +30,14 @@ internal static class DisplayPatches
 
         var startPos = matcher.Pos;
         matcher.MatchEndForward(
-            //new CodeMatch(OpCodes.Ldloc_S, 60) refuses to work for who knows what reason
-            new CodeMatch(instruction => instruction.opcode == OpCodes.Ldloc_S && instruction.operand is LocalBuilder l && l.LocalIndex == 60)
+            CodeMatch.Calls(AccessTools.Method(typeof(string), nameof(string.ToLowerInvariant)))
         );
-        matcher.RemoveInstructionsInRange(startPos, matcher.Pos - 1);
+        matcher.RemoveInstructionsInRange(startPos, matcher.Pos);
+        //matcher.MatchEndForward(
+        //    //new CodeMatch(OpCodes.Ldloc_S, 60) refuses to work for who knows what reason
+        //    new CodeMatch(instruction => instruction.opcode == OpCodes.Ldloc_S && instruction.operand is LocalBuilder l && l.LocalIndex == 63)
+        //);
+        //matcher.RemoveInstructionsInRange(startPos, matcher.Pos - 1);
         matcher.Start().Advance(startPos + 1);
         matcher.RemoveInstruction();
         matcher.Advance(-1);

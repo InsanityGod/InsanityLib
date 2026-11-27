@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using Vintagestory.API.Common;
 using Vintagestory.GameContent;
 using XLib.XLeveling;
+using Ability = XLib.XLeveling.Ability;
 
 namespace InsanityLib.Extended.Traits.Compatibility.XLib;
 
