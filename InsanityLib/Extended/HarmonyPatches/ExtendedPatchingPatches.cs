@@ -31,6 +31,12 @@ public static class ExtendedPatchingPatches
         var matcher = new CodeMatcher(instructions, generator);
         matcher.DefineLabel(out var unmentConditionPath);
     
+        //Find locals by type and usage instead of fixed indices, so other mods changing the method locals don't shift them
+        matcher.MatchStartForward(
+            new CodeMatch(instruction => instruction.IsStloc() && instruction.operand is LocalBuilder local && local.LocalType == typeof(IAsset))
+        );
+        var asset = (LocalBuilder)matcher.Instruction.operand;
+
         matcher.MatchStartForward(
             new CodeMatch(OpCodes.Ldc_I4_0),
             CodeMatch.IsStloc(),
@@ -59,19 +65,26 @@ public static class ExtendedPatchingPatches
         matcher.InsertAndAdvance(
             CodeInstruction.LoadLocal(patch.LocalIndex).WithLabels(oldLabels), //JsonPatch patch
             CodeInstruction.LoadLocal(patchIndex.LocalIndex), //int patchIndex
-            CodeInstruction.LoadLocal(15), //IAsset asset
+            CodeInstruction.LoadLocal(asset.LocalIndex), //IAsset asset
             CodeInstruction.LoadArgument(0),
             new CodeInstruction(OpCodes.Ldfld, AccessTools.Field(typeof(ModJsonPatchLoader), "api")), //ICoreAPI api
             new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(PatchingUtil), nameof(PatchingUtil.PreProcessJsonPatchCondition))),
             new CodeInstruction(OpCodes.Brfalse_S, unmentConditionPath) //If not successful, go to unmet condition path
         );
     
-        matcher.MatchStartForward(
-            new CodeMatch(instruction => instruction.opcode == OpCodes.Ldloc_S && instruction.operand is LocalBuilder local && local.LocalIndex == 5), //5 = unmetConditionCount
+        //First increment after the condition check is unmetConditionCount++
+        CodeMatch[] localIncrement = [
+            CodeMatch.IsLdloc(),
             new CodeMatch(OpCodes.Ldc_I4_1),
             new CodeMatch(OpCodes.Add),
-            new CodeMatch(instruction => instruction.opcode == OpCodes.Stloc_S && instruction.operand is LocalBuilder local && local.LocalIndex == 5)
-        );
+            CodeMatch.IsStloc()
+        ];
+        matcher.MatchStartForward(localIncrement);
+        while (matcher.IsValid && matcher.Instruction.LocalIndex() != matcher.InstructionAt(3).LocalIndex())
+        {
+            matcher.Advance(1);
+            matcher.MatchStartForward(localIncrement);
+        }
         matcher.Labels.Add(unmentConditionPath);
     
         return matcher.InstructionEnumeration();
