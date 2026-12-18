@@ -36,30 +36,30 @@ internal static class LateJSONPatches
         return body;
     }
 
-    private static List<IAsset> GetPatchFiles(IAssetManager assets, string path, string? domain, bool loadAsset)
+      private static List<IAsset> GetPatchFiles(IAssetManager assets, string path, string? domain, bool loadAsset)
     {
         List<IAsset> files = assets.GetMany(path, domain, loadAsset);
-        if (!files.Any(file => IsLate(file.Location)))
-        {
-            return files;
-        }
-
-        files = [.. files];
+    
+        List<IAsset> regularFiles = new(files.Count);
         List<IAsset> lateFiles = [];
-        files.RemoveAll(file =>
+    
+        foreach (IAsset file in files)
         {
-            if (!IsLate(file.Location))
+            if (IsLate(file.Location))
             {
-                return false;
+                lateFiles.Add(file);
             }
+            else regularFiles.Add(file);
+        }
+    
+        if(lateFiles.Count == 0) return files;
 
-            lateFiles.Add(file);
-            return true;
-        });
-
-        // Different late files use asset-location order, vanilla retains operation order within each file
-        files.AddRange(lateFiles.OrderBy(file => file.Location.Domain, StringComparer.Ordinal)
-            .ThenBy(file => file.Location.Path, StringComparer.Ordinal));
-        return files;
+        // Late files are ordered by asset location; operation order within each file is preserved.
+        regularFiles.AddRange(lateFiles
+            .OrderBy(file => file.Location.Domain, StringComparer.Ordinal)
+            .ThenBy(file => file.Location.Path, StringComparer.Ordinal)
+        );
+    
+        return regularFiles;
     }
 }
