@@ -290,7 +290,7 @@ public sealed class ModRequirements
     private static string ReadModId(JToken token)
     {
         return token is JValue { Type: JTokenType.String, Value: string modId }
-            && modId.Length > 0 && !modId.Any(char.IsWhiteSpace)
+            && !string.IsNullOrWhiteSpace(modId)
             ? modId
             : throw Invalid(token, "Expected a non-empty mod ID without whitespace.");
     }
