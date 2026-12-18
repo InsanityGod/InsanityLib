@@ -47,15 +47,11 @@ public sealed class ModVersionRange
             : RequirementState.Available;
     }
 
-    private static SemVer? Parse(string? version, string parameter)
+    private static SemVer? Parse(string? version, [CallerArgumentExpression(nameof(version))] string parameter = "")
     {
-        if (version is null)
-        {
-            return null;
-        }
+        if (version is null) return null;
 
-        return SemVer.TryParse(version, out SemVer? parsed) && parsed is not null
-            ? parsed
-            : throw new ArgumentException("Expected a semantic version such as 1.2.0.", parameter);
+        var error = SemVer.TryParse(version, out SemVer? parsed, throwException: false);
+        return string.IsNullOrEmpty(error) ? parsed : throw new ArgumentException(error, parameter);
     }
 }
