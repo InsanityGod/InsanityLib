@@ -188,7 +188,7 @@ public sealed class ModRequirements
             }
         }
 
-        return keepRoot;
+        return keepRoot && document is not JArray { Count: 0 };
     }
 
     /// <summary>Checks a requirement value directly, passing null returns true.</summary>
