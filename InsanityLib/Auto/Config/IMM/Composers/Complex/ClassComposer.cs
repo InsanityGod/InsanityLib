@@ -20,6 +20,7 @@ public sealed class ClassComposer : IIMMComposer
 
     public static void WriteTopLevel(IMMComposerContext context, Type type)
     {
+        context.Traversed.Add(type);
         foreach(var group in GetValidMembers(type))
         {
             foreach(var member in group)
@@ -40,14 +41,22 @@ public sealed class ClassComposer : IIMMComposer
                 }
             }
         }
+        context.Traversed.Remove(type);
     }
 
     public void Write(IMMComposerContext context, MemberInfo member, JsonProperty? property, JsonContract contract, ImmAdvancedSchema? advanced)
     {
+        var type = member.GetPrimaryType()!;
         ArgumentNullException.ThrowIfNull(advanced);
         advanced.Type = "Object";
+        
+        if (!context.Traversed.Add(type))
+        {
+            //TODO logging about class recursion
+            return;
+        }
 
-        foreach(var group in GetValidMembers(member.GetPrimaryType()!))
+        foreach(var group in GetValidMembers(type))
         {
             foreach(var groupMember in group)
             {
@@ -62,6 +71,7 @@ public sealed class ClassComposer : IIMMComposer
                 }
             }
         }
+        context.Traversed.Remove(type);
     }
 
     public static bool IsValidEntry([NotNullWhen(true)] ImmAdvancedSchema? entry)
