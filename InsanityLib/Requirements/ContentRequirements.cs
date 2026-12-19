@@ -1,4 +1,3 @@
-using System;
 using System.Linq;
 
 using Vintagestory.API.Common;
@@ -12,31 +11,14 @@ public sealed class ContentRequirements
 
     internal ContentRequirements(ICoreAPI api)
     {
-        ArgumentNullException.ThrowIfNull(api);
         _api = api;
     }
 
-    public bool HasAsset(AssetLocation location)
-    {
-        ArgumentNullException.ThrowIfNull(location);
-        return _api.Assets.TryGet(location, loadAsset: false) is not null;
-    }
+    public bool HasAsset(AssetLocation location) => _api.Assets.TryGet(location, loadAsset: false) is not null;
 
-    public bool HasItem(AssetLocation code)
-    {
-        ArgumentNullException.ThrowIfNull(code);
-        return _api.World.GetItem(code) is not null;
-    }
+    public bool HasItem(AssetLocation code) => _api.World.GetItem(code) is not null;
 
-    public bool HasBlock(AssetLocation code)
-    {
-        ArgumentNullException.ThrowIfNull(code);
-        return _api.World.GetBlock(code) is not null;
-    }
+    public bool HasBlock(AssetLocation code) => _api.World.GetBlock(code) is not null;
 
-    public bool HasGridRecipe(AssetLocation name)
-    {
-        ArgumentNullException.ThrowIfNull(name);
-        return _api.World.GridRecipes?.Any(recipe => name.Equals(recipe.Name)) == true;
-    }
+    public bool HasGridRecipe(AssetLocation name) => _api.World.GridRecipes?.Any(recipe => name.Equals(recipe.Name)) == true;
 }
