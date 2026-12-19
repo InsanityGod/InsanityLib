@@ -1,7 +1,5 @@
-using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Reflection;
+using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 
 using HarmonyLib;
@@ -12,17 +10,9 @@ using Vintagestory.API.Config;
 namespace InsanityLib.Requirements;
 
 [HarmonyPatchCategory("feature:requirements_translations")]
-[HarmonyPatch]
+[HarmonyPatch(typeof(TranslationService), nameof(TranslationService.Load), typeof(bool))]
 internal static class TranslationRequirements
 {
-    // The compiler assigns a numeric suffix to the origin selector in Load.
-    [HarmonyTargetMethod]
-    private static MethodBase TargetMethod() =>
-        AccessTools.GetDeclaredMethods(typeof(TranslationService)).Single(method =>
-            method.Name.StartsWith("<Load>", StringComparison.Ordinal) &&
-            method.ReturnType == typeof(IEnumerable<IAsset>) &&
-            method.GetParameters() is [{ ParameterType: var type }] && type == typeof(IAssetOrigin));
-
     private sealed record Context(ModRequirements Requirements, ILogger Logger);
 
     private static readonly ConditionalWeakTable<IAssetManager, Context> _contexts = [];
@@ -32,23 +22,36 @@ internal static class TranslationRequirements
     internal static void Unregister(ICoreAPI api) => _contexts.Remove(api.Assets);
 
     // TranslationService reads directly from asset origins before AssetsLoaded.
-    [HarmonyPostfix]
-    private static void FilterTranslations(IAssetManager ___assetManager, ref IEnumerable<IAsset> __result)
-    {
-        if (_contexts.TryGetValue(___assetManager, out Context? context))
-        {
-            __result = Filter(__result, context);
-        }
-    }
+    private static bool ShouldLoad(IAssetManager manager, IAsset asset) =>
+        !_contexts.TryGetValue(manager, out Context? context) ||
+        AssetRequirementFilter.FilterLoadedAsset(asset.Location, asset, context.Requirements, context.Logger, false);
 
-    private static IEnumerable<IAsset> Filter(IEnumerable<IAsset> assets, Context context)
+    [HarmonyTranspiler]
+    private static IEnumerable<CodeInstruction> FilterTranslations(IEnumerable<CodeInstruction> instructions, ILGenerator generator)
     {
-        foreach (IAsset asset in assets)
-        {
-            if (AssetRequirementFilter.FilterLoadedAsset(asset.Location, asset, context.Requirements, context.Logger, false))
-            {
-                yield return asset;
-            }
-        }
+        CodeMatcher matcher = new(instructions, generator);
+        matcher.MatchStartForward(
+            CodeMatch.IsLdloc(),
+            CodeMatch.Calls(AccessTools.Method(typeof(IAsset), nameof(IAsset.ToText)))
+        ).ThrowIfInvalid("Could not find the language asset read in TranslationService.Load.");
+        int read = matcher.Pos;
+
+        matcher.MatchEndForward(
+            CodeMatch.Calls(AccessTools.Method(typeof(TranslationService), "LoadEntries")),
+            new CodeMatch(i => i.opcode == OpCodes.Leave || i.opcode == OpCodes.Leave_S)
+        ).ThrowIfInvalid("Could not find the language asset loop exit in TranslationService.Load.");
+        matcher.CreateLabel(out Label skip);
+
+        matcher.Start().Advance(read);
+        CodeInstruction asset = matcher.Instruction;
+        matcher.Insert(
+            new CodeInstruction(OpCodes.Ldarg_0).MoveLabelsFrom(asset).MoveBlocksFrom(asset),
+            new CodeInstruction(OpCodes.Ldfld, AccessTools.Field(typeof(TranslationService), "assetManager")),
+            asset.Clone(),
+            CodeInstruction.Call(typeof(TranslationRequirements), nameof(ShouldLoad)),
+            new CodeInstruction(OpCodes.Brfalse, skip)
+        );
+
+        return matcher.InstructionEnumeration();
     }
 }
