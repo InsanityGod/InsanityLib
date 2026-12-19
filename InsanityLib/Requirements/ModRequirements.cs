@@ -7,6 +7,7 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 using Vintagestory.API.Common;
+using Vintagestory.ServerMods.NoObf;
 
 namespace InsanityLib.Requirements;
 
@@ -14,6 +15,7 @@ public sealed class ModRequirements
 {
     public const string JSON_PROPERTY_NAME = "requiresMods";
     internal const string TRACE_PROPERTY_NAME = "traceRequiresMods";
+    private static readonly HashSet<string> _selectorKeys = new(StringComparer.OrdinalIgnoreCase) { "modid", "minimumVersion", "maximumVersionExclusive" };
     private static readonly ModVersionRange _anyVersion = new(null, null);
 
     private readonly System.Func<string, bool> _isEnabled;
@@ -22,14 +24,12 @@ public sealed class ModRequirements
 
     public ModRequirements(IModLoader modLoader)
     {
-        ArgumentNullException.ThrowIfNull(modLoader);
         _modLoader = modLoader;
         _isEnabled = modLoader.IsModEnabled;
     }
 
     public ModRequirements(System.Func<string, bool> isEnabled)
     {
-        ArgumentNullException.ThrowIfNull(isEnabled);
         _isEnabled = isEnabled;
     }
 
@@ -58,9 +58,9 @@ public sealed class ModRequirements
             RequirementState.VersionTooHigh => $"Mod '{modId}' is at {version}. Requires a version below {range.MaximumVersionExclusive}.",
             _ => version is null ? $"Mod '{modId}' is enabled." : $"Mod '{modId}' is enabled at {version} and meets the version requirements."
         };
-        details.Add(new RequirementResult(state, modId, version, range.MinimumVersion, message)
+        details.Add(new RequirementResult(state, modId, version, range.MinimumVersion?.ToString(), message)
         {
-            MaximumVersionExclusive = range.MaximumVersionExclusive
+            MaximumVersionExclusive = range.MaximumVersionExclusive?.ToString()
         });
         return state;
     }
@@ -69,8 +69,7 @@ public sealed class ModRequirements
     /// <remarks>Use this to find a missing mod or a version outside the allowed range. The JSON stays unchanged.</remarks>
     public RequirementExplanation Explain(JObject definition)
     {
-        ArgumentNullException.ThrowIfNull(definition);
-        return definition.Property(JSON_PROPERTY_NAME) is { } property ? ExplainRequirement(property.Value) : new RequirementExplanation(true, []);
+        return definition.Property(JSON_PROPERTY_NAME, StringComparison.OrdinalIgnoreCase) is { } property ? ExplainRequirement(property.Value) : new RequirementExplanation(true, []);
     }
 
     /// <summary>Checks whether a JSON object's <c>requiresMods</c> rules are satisfied.</summary>
@@ -78,8 +77,7 @@ public sealed class ModRequirements
     /// <exception cref="JsonException">The <c>requiresMods</c> field contains an invalid rule.</exception>
     public bool AreMet(JObject definition)
     {
-        ArgumentNullException.ThrowIfNull(definition);
-        return Matches(definition[JSON_PROPERTY_NAME]);
+        return Matches(definition.GetValue(JSON_PROPERTY_NAME, StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Edits the specified JSON to remove entries whose <c>requiresMods</c> rules fail.</summary>
@@ -89,14 +87,13 @@ public sealed class ModRequirements
 
     internal bool FilterAsset(JToken document, bool patchOperationsOnly, Action<JsonException>? reportInvalid, Action<string>? trace, out bool changed)
     {
-        ArgumentNullException.ThrowIfNull(document);
         List<JToken> removals = [];
 
         bool Visit(JToken token, bool isRoot)
         {
             if (token is JObject definition)
             {
-                if (definition.Property(JSON_PROPERTY_NAME) is { } requirement)
+                if (definition.Property(JSON_PROPERTY_NAME, StringComparison.OrdinalIgnoreCase) is { } requirement)
                 {
                     if (!MatchesRequirement(requirement.Value))
                     {
@@ -110,10 +107,9 @@ public sealed class ModRequirements
                 }
 
                 if (patchOperationsOnly
-                    && definition.GetValue("op", StringComparison.OrdinalIgnoreCase) is JValue { Value: string operation }
-                    && operation.ToLowerInvariant() is "add" or "replace" or "addmerge"
+                    && ReplacesValue(definition.GetValue("op", StringComparison.OrdinalIgnoreCase))
                     && definition.GetValue("value", StringComparison.OrdinalIgnoreCase) is JObject patchValue
-                    && patchValue.Property(JSON_PROPERTY_NAME) is { } valueRequirement)
+                    && patchValue.Property(JSON_PROPERTY_NAME, StringComparison.OrdinalIgnoreCase) is { } valueRequirement)
                 {
                     if (!MatchesRequirement(valueRequirement.Value))
                     {
@@ -129,7 +125,7 @@ public sealed class ModRequirements
                 {
                     foreach (JProperty property in definition.Properties())
                     {
-                        if (property.Name != JSON_PROPERTY_NAME)
+                        if (!property.Name.Equals(JSON_PROPERTY_NAME, StringComparison.OrdinalIgnoreCase))
                         {
                             Visit(property.Value, false);
                         }
@@ -149,7 +145,7 @@ public sealed class ModRequirements
 
         void RemoveTraceProperty(JObject definition)
         {
-            if (definition.Property(TRACE_PROPERTY_NAME) is { } traceProperty)
+            if (definition.Property(TRACE_PROPERTY_NAME, StringComparison.OrdinalIgnoreCase) is { } traceProperty)
             {
                 removals.Add(traceProperty);
             }
@@ -160,7 +156,7 @@ public sealed class ModRequirements
             try
             {
                 if (trace is not null && requirement.Parent?.Parent is JObject definition
-                    && definition[TRACE_PROPERTY_NAME] is JValue { Type: JTokenType.Boolean, Value: true })
+                    && definition.GetValue(TRACE_PROPERTY_NAME, StringComparison.OrdinalIgnoreCase) is JValue { Type: JTokenType.Boolean, Value: true })
                 {
                     RequirementExplanation explanation = ExplainRequirement(requirement);
                     string outcome = explanation.Passed ? "included" : "skipped";
@@ -193,6 +189,13 @@ public sealed class ModRequirements
 
     /// <summary>Checks a requirement value directly, passing null returns true.</summary>
     public bool Matches(JToken? requirement) => requirement is null || Evaluate(requirement, null);
+
+    private static bool ReplacesValue(JToken? token)
+    {
+        return token?.Type is JTokenType.String or JTokenType.Integer &&
+        Enum.TryParse<EnumJsonPatchOp>(token.ToString(), ignoreCase: true, out var op) &&
+        op is EnumJsonPatchOp.Add or EnumJsonPatchOp.Replace or EnumJsonPatchOp.AddMerge;
+    }
 
     private RequirementExplanation ExplainRequirement(JToken requirement)
     {
@@ -234,14 +237,15 @@ public sealed class ModRequirements
             if (CheckSelector(selectors[i], results) == RequirementState.Available) matches++;
         }
 
-        bool passed = group switch
-        {
-            "allOf" or "all" => matches == selectors.Count,
-            "anyOf" or "any" => matches > 0,
-            "noneOf" or "none" => matches == 0,
-            "allNotOf" => matches != selectors.Count,
-            _ => throw Invalid(value, $"Unknown requirement group '{group}'.")
-        };
+        bool Is(string key) => group.Equals(key, StringComparison.OrdinalIgnoreCase);
+
+        // Doesn't allocate a new string on every allocation
+        bool passed;
+        if (Is("allOf") || Is("all")) passed = matches == selectors.Count;
+        else if (Is("anyOf") || Is("any")) passed = matches > 0;
+        else if (Is("noneOf") || Is("none")) passed = matches == 0;
+        else if (Is("allNotOf")) passed = matches != selectors.Count;
+        else throw Invalid(value, $"Unknown requirement group '{group}'.");
         groups?.Add(new RequirementGroupExplanation(group, passed, results!.AsReadOnly()));
         return passed;
     }
@@ -252,9 +256,10 @@ public sealed class ModRequirements
         {
             return Check(ReadModId(token), _anyVersion, results);
         }
-        if (selector["modid"] is not { } id || selector.Properties().Any(property =>
-            property.Name is not ("modid" or "minimumVersion" or "maximumVersionExclusive"))
-            || (selector["minimumVersion"] is null && selector["maximumVersionExclusive"] is null))
+        if (selector.GetValue("modid", StringComparison.OrdinalIgnoreCase) is not { } id ||
+            selector.Properties().Any(property => !_selectorKeys.Contains(property.Name)) ||
+            (selector.Property("minimumVersion", StringComparison.OrdinalIgnoreCase) is null &&
+             selector.Property("maximumVersionExclusive", StringComparison.OrdinalIgnoreCase) is null))
         {
             throw Invalid(token, "Expected modid and at least one version bound.");
         }
@@ -277,7 +282,7 @@ public sealed class ModRequirements
 
     private static string? ReadOptionalString(JObject definition, string property)
     {
-        if (definition[property] is not { } value)
+        if (definition.GetValue(property, StringComparison.OrdinalIgnoreCase) is not { } value)
         {
             return null;
         }
