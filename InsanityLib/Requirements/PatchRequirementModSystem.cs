@@ -1,5 +1,3 @@
-using System;
-
 using InsanityLib.Constants;
 
 using Vintagestory.API.Common;
@@ -13,7 +11,6 @@ public sealed class PatchRequirementModSystem : ModSystem
 
     public override void AssetsLoaded(ICoreAPI api)
     {
-        ArgumentNullException.ThrowIfNull(api);
         if (!LateJSONPatches.OrderingAvailable)
         {
             api.Logger.Warning(Logging.LatePatchOrderUnavailable);

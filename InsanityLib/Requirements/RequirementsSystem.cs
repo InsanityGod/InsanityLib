@@ -25,7 +25,6 @@ public sealed class RequirementsSystem : ModSystem
 
     public override void StartPre(ICoreAPI api)
     {
-        ArgumentNullException.ThrowIfNull(api);
         _requirements = new ModRequirements(api.ModLoader);
         _content = new ContentRequirements(api);
         TranslationRequirements.Register(api, _requirements);
@@ -49,7 +48,6 @@ public sealed class RequirementsSystem : ModSystem
 
     public override void Start(ICoreAPI api)
     {
-        ArgumentNullException.ThrowIfNull(api);
         var services = api.GetServiceContainer();
         services.AddService(Requirements);
         services.AddService(Content);
@@ -70,7 +68,6 @@ public sealed class RequirementsSystem : ModSystem
 
     public override void AssetsLoaded(ICoreAPI api)
     {
-        ArgumentNullException.ThrowIfNull(api);
         _assetFilteringStarted = true;
         AssetRequirementFilter.Apply(api, Requirements, patchFiles: false, IsAssetFilteringDeferred);
     }
