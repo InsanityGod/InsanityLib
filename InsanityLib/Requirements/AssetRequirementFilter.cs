@@ -19,6 +19,7 @@ internal static class AssetRequirementFilter
 {
     private static readonly JsonLoadSettings _loadSettings = new()
     {
+        CommentHandling = CommentHandling.Ignore,
         DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error
     };
 
@@ -66,37 +67,23 @@ internal static class AssetRequirementFilter
 
     internal static bool FilterLoadedAsset(AssetLocation location, IAsset asset, ModRequirements requirements, ILogger logger, bool patchOperationsOnly)
     {
-        ReadOnlySpan<byte> data = asset.Data;
-        if (data.IndexOf("requiresMods"u8) < 0 && data.IndexOf("\\u"u8) < 0)
-        {
-            return true;
-        }
+        if (!MayHaveRequirements(asset.Data)) return true;
 
         try
         {
-            using (JsonTextReader reader = new(new StringReader(asset.ToText().TrimStart('\uFEFF'))) { DateParseHandling = DateParseHandling.None })
+            void ReportInvalid(JsonException exception) => logger.Warning(Logging.RequirementInvalid, location, exception.Message);
+            void Trace(string message) => logger.Notification(Logging.RequirementTrace, location, message);
+
+            JToken? document = ReadDocument(asset.Data, ReportInvalid);
+            if (document is null || !requirements.FilterAsset(document, patchOperationsOnly, ReportInvalid, Trace, out bool changed))
             {
-                JToken document = JToken.Load(reader, _loadSettings);
-                while (reader.Read())
-                {
-                    if (reader.TokenType != JsonToken.Comment)
-                    {
-                        throw new JsonReaderException("Expected a single JSON document.");
-                    }
-                }
+                return false;
+            }
 
-                void ReportInvalid(JsonException exception) => logger.Warning(Logging.RequirementInvalid, location, exception.Message);
-
-                if (!requirements.FilterAsset(document, patchOperationsOnly, ReportInvalid, message => logger.Notification(Logging.RequirementTrace, location, message), out bool changed))
-                {
-                    return false;
-                }
-
-                if (changed)
-                {
-                    asset.Data = Encoding.UTF8.GetBytes(document.ToString(Formatting.None));
-                    asset.IsPatched = true;
-                }
+            if (changed)
+            {
+                asset.Data = WriteDocument(document);
+                asset.IsPatched = true;
             }
         }
         catch (JsonException exception)
@@ -105,6 +92,60 @@ internal static class AssetRequirementFilter
         }
 
         return true;
+    }
+
+    private static bool MayHaveRequirements(ReadOnlySpan<byte> data)
+    {
+        if (data.IndexOf("\\u"u8) >= 0 || data.Contains((byte)0)) return true;
+
+        ReadOnlySpan<byte> key = "requiresMods"u8;
+        int start;
+        while ((start = data.IndexOfAny((byte)'r', (byte)'R')) >= 0)
+        {
+            data = data[start..];
+            if (data.Length < key.Length) break;
+            if (Ascii.EqualsIgnoreCase(data[..key.Length], key)) return true;
+            data = data[1..];
+        }
+        return false;
+    }
+
+    private static JToken? ReadDocument(byte[] data, Action<JsonException> reportInvalid)
+    {
+        using var stream = new MemoryStream(data, writable: false);
+        using var textReader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+        using var reader = new JsonTextReader(textReader) { DateParseHandling = DateParseHandling.None };
+        JToken document;
+        try
+        {
+            document = JToken.Load(reader, _loadSettings);
+        }
+        catch (JsonReaderException exception) when (reader.TokenType == JsonToken.PropertyName &&
+            reader.Value is string key && (key.Equals(ModRequirements.JSON_PROPERTY_NAME, StringComparison.OrdinalIgnoreCase) ||
+                                          key.Equals(ModRequirements.TRACE_PROPERTY_NAME, StringComparison.OrdinalIgnoreCase)))
+        {
+            reportInvalid(exception);
+            return null;
+        }
+        while (reader.Read())
+        {
+            if (reader.TokenType != JsonToken.Comment)
+            {
+                throw new JsonReaderException("Expected a single JSON document.");
+            }
+        }
+        return document;
+    }
+
+    private static byte[] WriteDocument(JToken document)
+    {
+        using var stream = new MemoryStream();
+        using (var textWriter = new StreamWriter(stream, new UTF8Encoding(false), leaveOpen: true))
+        using (var writer = new JsonTextWriter(textWriter) { Formatting = Formatting.None })
+        {
+            document.WriteTo(writer);
+        }
+        return stream.ToArray();
     }
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "RuntimeAssets")]
