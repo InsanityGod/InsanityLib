@@ -4,6 +4,12 @@ namespace InsanityLib.Constants;
 
 public static class Logging
 {
+    [StringSyntax(StringSyntaxAttribute.CompositeFormat)] public const string RequirementReadFailed = "[InsanityLib] Could not read asset '{0}': {1}";
+    [StringSyntax(StringSyntaxAttribute.CompositeFormat)] public const string RequirementInvalid = "[InsanityLib] Skipped a definition in '{0}': {1}";
+    [StringSyntax(StringSyntaxAttribute.CompositeFormat)] public const string RequirementTrace = "[InsanityLib] {0} {1}";
+    [StringSyntax(StringSyntaxAttribute.CompositeFormat)] public const string RequirementFilterFailed = "[InsanityLib] Could not process asset '{0}': {1}";
+    public const string LatePatchOrderUnavailable = "[InsanityLib] Could not identify the JSON patch loader's file enumeration. Late patches will use the game's default ordering.";
+
     [StringSyntax(StringSyntaxAttribute.CompositeFormat)] public const string ExecutionFailed = "[InsanityLib] failed executing '{0}' on '{1}': {2}";
     [StringSyntax(StringSyntaxAttribute.CompositeFormat)] public const string ExternalExecutionFailed = "[InsanityLib] [{0}] failed executing '{1}' on '{2}': {3}";
     

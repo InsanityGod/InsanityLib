@@ -36,6 +36,7 @@ public partial class InsanityLibModSystem : ModSystem
 
     partial void ManualPatches(Harmony harmony, ICoreAPI api)
     {
+        TryPatchCategory(harmony, "feature:requirements_translations", Mod.Logger);
         if(AccessTools.Method("DynamicClassesModSystem.DynamicClassesModSystem:LoadOrCreateTraitsConfig") is not null)
         {
             TryPatchCategory(harmony, "feature:extendedtraits_dynamictraits", Mod.Logger);

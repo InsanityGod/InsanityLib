@@ -1,0 +1,145 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "InsanityLib conditional asset",
+  "type": "object",
+  "properties": {
+    "requiresMods": {
+      "$ref": "#/definitions/condition"
+    },
+    "traceRequiresMods": {
+      "type": "boolean",
+      "description": "Log the result for this entry."
+    }
+  },
+  "definitions": {
+    "modId": {
+      "type": "string",
+      "pattern": "^\\S+$"
+    },
+    "selector": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/modId"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "modid"
+          ],
+          "properties": {
+            "modid": {
+              "$ref": "#/definitions/modId"
+            },
+            "minimumVersion": {
+              "type": "string",
+              "pattern": "^\\S+$",
+              "examples": [
+                "1.0.0"
+              ],
+              "description": "Inclusive lower version bound."
+            },
+            "maximumVersionExclusive": {
+              "type": "string",
+              "pattern": "^\\S+$",
+              "examples": [
+                "1.0.0"
+              ],
+              "description": "Exclusive upper version bound."
+            }
+          },
+          "anyOf": [
+            {
+              "required": [
+                "minimumVersion"
+              ]
+            },
+            {
+              "required": [
+                "maximumVersionExclusive"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "selectors": {
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/selector"
+      }
+    },
+    "condition": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/modId"
+        },
+        {
+          "$ref": "#/definitions/selectors"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "allOf": {
+              "description": "Every requirement passes.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/selectors"
+                }
+              ]
+            },
+            "anyOf": {
+              "description": "One or more requirements pass.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/selectors"
+                }
+              ]
+            },
+            "noneOf": {
+              "description": "No requirements pass.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/selectors"
+                }
+              ]
+            },
+            "allNotOf": {
+              "description": "At least one requirement fails.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/selectors"
+                }
+              ]
+            },
+            "all": {
+              "description": "Alias for allOf.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/selectors"
+                }
+              ]
+            },
+            "any": {
+              "description": "Alias for anyOf.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/selectors"
+                }
+              ]
+            },
+            "none": {
+              "description": "Alias for noneOf.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/selectors"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}
