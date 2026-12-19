@@ -7,19 +7,14 @@ namespace InsanityLib.Requirements;
 /// <summary>An inclusive minimum and an exclusive maximum semantic version.</summary>
 public sealed class ModVersionRange
 {
-    public string? MinimumVersion { get; }
-    public string? MaximumVersionExclusive { get; }
-
-    private readonly SemVer? _minimum;
-    private readonly SemVer? _maximum;
+    public SemVer? MinimumVersion { get; }
+    public SemVer? MaximumVersionExclusive { get; }
 
     public ModVersionRange(string? minimumVersion, string? maximumVersionExclusive)
     {
-        MinimumVersion = minimumVersion;
-        MaximumVersionExclusive = maximumVersionExclusive;
-        _minimum = Parse(minimumVersion, nameof(minimumVersion));
-        _maximum = Parse(maximumVersionExclusive, nameof(maximumVersionExclusive));
-        if (_minimum is not null && _maximum is not null && _minimum.CompareTo(_maximum) >= 0)
+        MinimumVersion = Parse(minimumVersion, nameof(minimumVersion));
+        MaximumVersionExclusive = Parse(maximumVersionExclusive, nameof(maximumVersionExclusive));
+        if (MinimumVersion is not null && MaximumVersionExclusive is not null && MinimumVersion.CompareTo(MaximumVersionExclusive) >= 0)
         {
             throw new ArgumentException("The exclusive maximum version must exceed the minimum version.", nameof(maximumVersionExclusive));
         }
@@ -27,7 +22,7 @@ public sealed class ModVersionRange
 
     internal RequirementState Match(string? version)
     {
-        if (_minimum is null && _maximum is null)
+        if (MinimumVersion is null && MaximumVersionExclusive is null)
         {
             return RequirementState.Available;
         }
@@ -37,21 +32,22 @@ public sealed class ModVersionRange
             return RequirementState.InvalidModVersion;
         }
 
-        if (_minimum is not null && parsed.CompareTo(_minimum) < 0)
+        if (MinimumVersion is not null && parsed.CompareTo(MinimumVersion) < 0)
         {
             return RequirementState.VersionTooLow;
         }
 
-        return _maximum is not null && parsed.CompareTo(_maximum) >= 0
+        return MaximumVersionExclusive is not null && parsed.CompareTo(MaximumVersionExclusive) >= 0
             ? RequirementState.VersionTooHigh
             : RequirementState.Available;
     }
 
-    private static SemVer? Parse(string? version, [CallerArgumentExpression(nameof(version))] string parameter = "")
+    private static SemVer? Parse(string? version, string parameter)
     {
         if (version is null) return null;
 
-        var error = SemVer.TryParse(version, out SemVer? parsed, throwException: false);
-        return string.IsNullOrEmpty(error) ? parsed : throw new ArgumentException(error, parameter);
+        return SemVer.TryParse(version, out SemVer? parsed, out string error)
+            ? parsed
+            : throw new ArgumentException(error, parameter);
     }
 }
