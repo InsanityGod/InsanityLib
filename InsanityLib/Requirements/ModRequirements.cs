@@ -245,6 +245,17 @@ public sealed class ModRequirements
         return enabled;
     }
 
+    private static readonly Dictionary<string, System.Func<int, int, bool>> GroupEvaluators = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["allOf"] = (matches, count) => matches == count,
+        ["all"] = (matches, count) => matches == count,
+        ["anyOf"] = (matches, _) => matches > 0,
+        ["any"] = (matches, _) => matches > 0,
+        ["noneOf"] = (matches, _) => matches == 0,
+        ["none"] = (matches, _) => matches == 0,
+        ["allNotOf"] = (matches, count) => matches != count
+    };
+
     private bool EvaluateGroup(string group, JToken value, List<RequirementGroupExplanation>? groups)
     {
         if (value is not JArray selectors) throw Invalid(value, "Expected an array of mod IDs or version selectors.");
@@ -255,15 +266,8 @@ public sealed class ModRequirements
             if (CheckSelector(selectors[i], results) == RequirementState.Available) matches++;
         }
 
-        bool Is(string key) => group.Equals(key, StringComparison.OrdinalIgnoreCase);
-
-        // Doesn't allocate a new string on every allocation
-        bool passed;
-        if (Is("allOf") || Is("all")) passed = matches == selectors.Count;
-        else if (Is("anyOf") || Is("any")) passed = matches > 0;
-        else if (Is("noneOf") || Is("none")) passed = matches == 0;
-        else if (Is("allNotOf")) passed = matches != selectors.Count;
-        else throw Invalid(value, $"Unknown requirement group '{group}'.");
+        if (!GroupEvaluators.TryGetValue(group, out var evaluator)) throw Invalid(value, $"Unknown requirement group '{group}'.");
+        var passed = evaluator(matches, selectors.Count);
         groups?.Add(new RequirementGroupExplanation(group, passed, results!.AsReadOnly()));
         return passed;
     }
@@ -304,23 +308,16 @@ public sealed class ModRequirements
 
     private static string? ReadOptionalString(JObject definition, string property)
     {
-        if (definition.GetValue(property, StringComparison.OrdinalIgnoreCase) is not { } value)
-        {
-            return null;
-        }
+        if (definition.GetValue(property, StringComparison.OrdinalIgnoreCase) is not { } value) return null;
 
         return value is JValue { Type: JTokenType.String, Value: string text } && !string.IsNullOrWhiteSpace(text)
             ? text
             : throw Invalid(value, $"Expected a non-empty {property} string.");
     }
 
-    private static string ReadModId(JToken token)
-    {
-        return token is JValue { Type: JTokenType.String, Value: string modId }
-            && !string.IsNullOrWhiteSpace(modId)
+    private static string ReadModId(JToken token) => token is JValue { Type: JTokenType.String, Value: string modId } && !string.IsNullOrWhiteSpace(modId)
             ? modId
             : throw Invalid(token, "Expected a non-empty mod ID without whitespace.");
-    }
 
     private static JsonSerializationException Invalid(JToken token, string message) => new($"{message} JSON path '{token.Path}'.");
 }
