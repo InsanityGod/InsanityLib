@@ -1,13 +1,16 @@
 {
-    "type": "code",
-    "modid": "insanitylib",
-    "name": "InsanityLib",
-    "authors": [
-        "TheInsanityGod"
-    ],
-    "description": "Library with utility code for modding Vintage Story",
-    "version": "2.1.7",
-    "dependencies": {
-      "game": ""
-    }
+  "type": "code",
+  "modid": "insanitylib",
+  "name": "InsanityLib",
+  "authors": [
+    "TheInsanityGod"
+  ],
+  "Contributors": [
+    "CaptainCobbs"
+  ],
+  "description": "Library with utility code for modding Vintage Story",
+  "version": "2.1.7",
+  "dependencies": {
+    "game": ""
+  }
 }
