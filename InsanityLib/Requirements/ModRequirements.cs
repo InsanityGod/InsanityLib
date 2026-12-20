@@ -65,11 +65,47 @@ public sealed class ModRequirements
         return state;
     }
 
+    // JObject's case-insensitive lookup prefers an exact spelling, even when another spelling of the same gate exists.
+    // Validate both keys before evaluating either.
+    private static (JProperty? Requirement, JProperty? Trace) ReadGates(JObject definition)
+    {
+        JProperty? requirement = null;
+        JProperty? trace = null;
+        foreach (JProperty property in definition.Properties())
+        {
+            if (property.Name.Equals(JSON_PROPERTY_NAME, StringComparison.OrdinalIgnoreCase))
+            {
+                if (requirement is not null) throw Duplicate(property, requirement);
+                requirement = property;
+            }
+            else if (property.Name.Equals(TRACE_PROPERTY_NAME, StringComparison.OrdinalIgnoreCase))
+            {
+                if (trace is not null) throw Duplicate(property, trace);
+                trace = property;
+            }
+        }
+        return (requirement, trace);
+    }
+
+    private static JsonSerializationException Duplicate(JProperty property, JProperty previous) =>
+        Invalid(property, $"Duplicate requirement key '{property.Name}'. Already specified as '{previous.Name}'.");
+
+    // Only inspect siblings inside a requirement group / version selector
+    // Other game data, including translation keys, can differ
+    private static void CheckRuleKey(JProperty property)
+    {
+        for (JToken? sibling = property.Previous; sibling is JProperty previous; sibling = previous.Previous)
+        {
+            if (property.Name.Equals(previous.Name, StringComparison.OrdinalIgnoreCase))
+                throw Duplicate(property, previous);
+        }
+    }
+
     /// <summary>Explains which <c>requiresMods</c> rules passed or failed and which mods were checked.</summary>
     /// <remarks>Use this to find a missing mod or a version outside the allowed range. The JSON stays unchanged.</remarks>
     public RequirementExplanation Explain(JObject definition)
     {
-        return definition.Property(JSON_PROPERTY_NAME, StringComparison.OrdinalIgnoreCase) is { } property ? ExplainRequirement(property.Value) : new RequirementExplanation(true, []);
+        return ReadGates(definition).Requirement is { } property ? ExplainRequirement(property.Value) : new RequirementExplanation(true, []);
     }
 
     /// <summary>Checks whether a JSON object's <c>requiresMods</c> rules are satisfied.</summary>
@@ -77,7 +113,7 @@ public sealed class ModRequirements
     /// <exception cref="JsonException">The <c>requiresMods</c> field contains an invalid rule.</exception>
     public bool AreMet(JObject definition)
     {
-        return Matches(definition.GetValue(JSON_PROPERTY_NAME, StringComparison.OrdinalIgnoreCase));
+        return Matches(ReadGates(definition).Requirement?.Value);
     }
 
     /// <summary>Edits the specified JSON to remove entries whose <c>requiresMods</c> rules fail.</summary>
@@ -93,32 +129,14 @@ public sealed class ModRequirements
         {
             if (token is JObject definition)
             {
-                if (definition.Property(JSON_PROPERTY_NAME, StringComparison.OrdinalIgnoreCase) is { } requirement)
+                if (!CheckDefinition(definition, keepRequirement: false) ||
+                    (patchOperationsOnly && ReplacesValue(definition.GetValue("op", StringComparison.OrdinalIgnoreCase))
+                        && definition.GetValue("value", StringComparison.OrdinalIgnoreCase) is JObject patchValue
+                        && !CheckDefinition(patchValue, keepRequirement: true)))
                 {
-                    if (!MatchesRequirement(requirement.Value))
-                    {
-                        // Removing an object-valued property requires removing its key as well.
-                        removals.Add(definition.Parent is JProperty property ? property : definition);
-                        return false;
-                    }
-
-                    removals.Add(requirement);
-                    RemoveTraceProperty(definition);
-                }
-
-                if (patchOperationsOnly
-                    && ReplacesValue(definition.GetValue("op", StringComparison.OrdinalIgnoreCase))
-                    && definition.GetValue("value", StringComparison.OrdinalIgnoreCase) is JObject patchValue
-                    && patchValue.Property(JSON_PROPERTY_NAME, StringComparison.OrdinalIgnoreCase) is { } valueRequirement)
-                {
-                    if (!MatchesRequirement(valueRequirement.Value))
-                    {
-                        // A missing replacement value should leave the original asset value intact.
-                        removals.Add(definition);
-                        return false;
-                    }
-
-                    RemoveTraceProperty(patchValue);
+                    // Reject the whole operation if its replacement is invalid/unavailable
+                    removals.Add(definition.Parent is JProperty property ? property : definition);
+                    return false;
                 }
 
                 if (!patchOperationsOnly)
@@ -143,29 +161,28 @@ public sealed class ModRequirements
             return true;
         }
 
-        void RemoveTraceProperty(JObject definition)
-        {
-            if (definition.Property(TRACE_PROPERTY_NAME, StringComparison.OrdinalIgnoreCase) is { } traceProperty)
-            {
-                removals.Add(traceProperty);
-            }
-        }
-
-        bool MatchesRequirement(JToken requirement)
+        bool CheckDefinition(JObject definition, bool keepRequirement)
         {
             try
             {
-                if (trace is not null && requirement.Parent?.Parent is JObject definition
-                    && definition.GetValue(TRACE_PROPERTY_NAME, StringComparison.OrdinalIgnoreCase) is JValue { Type: JTokenType.Boolean, Value: true })
+                var (requirement, traceProperty) = ReadGates(definition);
+                if (requirement is null) return true;
+
+                if (trace is not null && traceProperty?.Value is JValue { Type: JTokenType.Boolean, Value: true })
                 {
-                    RequirementExplanation explanation = ExplainRequirement(requirement);
+                    RequirementExplanation explanation = ExplainRequirement(requirement.Value);
                     string outcome = explanation.Passed ? "included" : "skipped";
                     string details = string.Join("; ", explanation.Groups.Select(group =>
                         $"{group.Group} {(group.Passed ? "passed" : "failed")} [{string.Join(" ", group.Candidates.Select(candidate => candidate.Message))}]"));
                     trace($"{requirement.Path} {outcome}. {details}");
-                    return explanation.Passed;
+                    if (!explanation.Passed) return false;
                 }
-                return Matches(requirement);
+                else if (!Matches(requirement.Value)) return false;
+
+                // Patch values are filtered again after the game applies them
+                if (!keepRequirement) removals.Add(requirement);
+                if (traceProperty is not null) removals.Add(traceProperty);
+                return true;
             }
             catch (JsonException exception) when (reportInvalid is not null)
             {
@@ -212,6 +229,7 @@ public sealed class ModRequirements
             // Evaluate every group so invalid rules are reported even after a failure.
             foreach (JProperty group in grouped.Properties())
             {
+                CheckRuleKey(group);
                 passed &= EvaluateGroup(group.Name, group.Value, groups);
             }
             return passed;
@@ -256,8 +274,12 @@ public sealed class ModRequirements
         {
             return Check(ReadModId(token), _anyVersion, results);
         }
+        foreach (JProperty property in selector.Properties())
+        {
+            if (!_selectorKeys.Contains(property.Name)) throw Invalid(property, $"Unknown version selector key '{property.Name}'.");
+            CheckRuleKey(property);
+        }
         if (selector.GetValue("modid", StringComparison.OrdinalIgnoreCase) is not { } id ||
-            selector.Properties().Any(property => !_selectorKeys.Contains(property.Name)) ||
             (selector.Property("minimumVersion", StringComparison.OrdinalIgnoreCase) is null &&
              selector.Property("maximumVersionExclusive", StringComparison.OrdinalIgnoreCase) is null))
         {
