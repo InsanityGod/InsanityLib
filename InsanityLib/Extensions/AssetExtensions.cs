@@ -128,7 +128,7 @@ public static class AssetExtensions
     }
 
     [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "assetsByCategory")]
-    private static extern ref IDictionary<string, List<IAsset>> GetAssetsByCategory(AssetManager instance);
+    internal static extern ref IDictionary<string, List<IAsset>> GetAssetsByCategory(AssetManager instance);
 
     public static IEnumerable<IAsset> GetAssets(this IAssetManager assetManager, AssetCategory assetCategory) => assetManager.GetAssets(assetCategory.Code);
     public static IEnumerable<IAsset> GetAssets(this IAssetManager assetManager, string assetCategory) => 

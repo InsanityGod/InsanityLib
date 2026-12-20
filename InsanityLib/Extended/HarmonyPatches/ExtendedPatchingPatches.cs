@@ -74,6 +74,6 @@ public static class ExtendedPatchingPatches
         );
         matcher.Labels.Add(unmentConditionPath);
     
-        return matcher.InstructionEnumeration();
+        return Requirements.LateJSONPatches.TranspilePatchSource(matcher.InstructionEnumeration());
     }
 }
