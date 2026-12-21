@@ -2,6 +2,7 @@
 using IntegratedModManager.Config;
 using Newtonsoft.Json.Serialization;
 using System;
+using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 
@@ -9,6 +10,8 @@ namespace InsanityLib.Auto.Config.IMM.Composers;
 
 public sealed class IMMComposerContext
 {
+    public HashSet<Type> Traversed { get; set; } = [];
+
     public required ImmConfigBlock IMMConfig { get; init; }
     public required IAutoConfig? AutoConfig { get; init; }
     public required IContractResolver ContractResolver { get; init; }

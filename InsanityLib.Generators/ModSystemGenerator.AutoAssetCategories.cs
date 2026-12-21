@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis;
 using System.CodeDom.Compiler;
 
 namespace InsanityLib.Generators;
-
+//TODO produce a constant for the ModID
 public sealed partial class ModSystemGenerator
 {
     (ISymbol Symbol, AttributeData Attribute)[] assetCategoryAttributes;
@@ -49,6 +49,7 @@ public sealed partial class ModSystemGenerator
         foreach((var type, var attr) in assetCategoryAttributesWithLoadMethod)
         {
             writer.WriteLine($"""LoadAssetCategory<{type.ToDisplayString(SymbolExtensions.QualifiedEnoughFormat)}>(api, "{attr.ConstructorArguments[0].Value}", {GetPartialAssetCategoryMethodName(type)});""");
+            //TODO add try catch block with logging so assets can fail to load individually
         }
     }
 

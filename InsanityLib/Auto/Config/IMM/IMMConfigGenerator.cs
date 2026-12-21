@@ -1,9 +1,7 @@
-﻿using Cairo;
-using InsanityLib.Auto.Config.IMM.Composers;
+﻿using InsanityLib.Auto.Config.IMM.Composers;
 using InsanityLib.Auto.Config.IMM.Composers.Complex;
 using InsanityLib.Auto.Config.IMM.Composers.Simple;
 using InsanityLib.Documentation;
-using InsanityLib.Extended.Enums;
 using InsanityLib.Extensions;
 using InsanityLib.Util;
 using IntegratedModManager.Config;
