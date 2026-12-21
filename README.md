@@ -8,5 +8,6 @@ See the [wiki](https://github.com/InsanityGod/InsanityLib/wiki) for more informa
 List of things I plan to look into:
 - JSON schema generation
 - have Requirements (conditional JSON sections) support path resolvers
+- feature system (for better seperation within a mod and dependency on those features)
 
 (keep in mind that there is no guarantee these will become part of InsanityLib)
